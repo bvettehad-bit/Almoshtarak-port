@@ -340,7 +340,7 @@ o.call(this)};})();
 <script>
 const STORAGE_KEY = 'aqaba_oil_state_v1';
 // الصق هنا رابط الـ Web App الجديد (ينتهي بـ /exec)
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzTy_Yv6XLkCBo3ZFI1ub3WXHNnpXHMdW1zSjw3AJT0lMdYSVTobiYClg65pfeyEfHxrA/exec';
+const APPS_SCRIPT_URL = 'PUT_WEB_APP_URL_HERE';
 const API_TOKEN = 'BV_OIL_AQABA_2026'; // نفس المفتاح الموجود في Code.gs
 const MATS = [
   { k: 'sun', name: 'Sunflower Oil', color: '#ca8a04' },
@@ -1080,7 +1080,7 @@ function renderList() {
   const q = state.search.trim().toLowerCase();
   const delAllowed = canDelete();
   const filtered = [...st.list].reverse().filter(e => {
-    if (state.matFilter && e.mat !== state.matFilter) return false;
+    if (st.mats.length > 1 && st.mats.some(m => m.k === state.matFilter) && e.mat !== state.matFilter) return false;
     if (state.filter === 's1' && e.shift !== 1) return false;
     if (state.filter === 's2' && e.shift !== 2) return false;
     if (state.filter === 'et' && e.fleet !== 'ettehad') return false;
