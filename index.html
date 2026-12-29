@@ -228,6 +228,7 @@ o.call(this)};})();
   .mat-btns button.sel{border-color:var(--mc);background:var(--mc);color:#fff;}
   .entry{border-right:7px solid var(--mc,var(--border));}
 
+  .upd{margin-top:7px;text-align:center;font-size:12.5px;font-weight:700;color:rgba(255,255,255,.75);}
   /* ---- شاشات صغيرة ---- */
   .hdr-top{flex-wrap:wrap;}
   .hv-val{overflow-wrap:anywhere;}
@@ -960,6 +961,7 @@ async function runSync(silent = false, only = '') {
     } while (syncAgain && !state.offlineSim);
     ok = true;
     state.lastSyncAt = nowStamp();
+    state.lastSyncMs = Date.now();
     if (!silent) toast('تمت المزامنة مع Google Sheet', 'ok');
   } catch (err) {
     toast('تعذرت المزامنة: ' + err.message, 'warn');
@@ -967,7 +969,7 @@ async function runSync(silent = false, only = '') {
   syncBusy = false;
   state.syncing = false;
   saveState();
-  if (!uiBusy() && (changed || !silent || !ok)) render();
+  if (!uiBusy()) render();
   else {
     const chip = document.querySelector('.chip.sync');
     if (chip) { chip.className = 'chip on'; chip.innerHTML = '<span class="dot"></span>متصل'; }
@@ -1571,6 +1573,7 @@ function render() {
         <div><span class="hv-lbl">المحمّل حالياً (طن)</span><span class="hv-val teal ltr">${fmtT(st.cur)}</span></div>
         <div><span class="hv-lbl">المتبقي (طن)</span><span class="hv-val ltr ${st.rem>0?'amber':'teal'}">${fmtT(st.rem)}</span></div>
       </div>
+      <div class="upd">${state.lastSyncMs ? `آخر تحديث: <bdi class="ltr">${new Date(state.lastSyncMs).toTimeString().slice(0, 5)}</bdi> • ` : ''}اكبس ↻ للتحديث</div>
     </header>
 
     ${state.lockMsg ? `<div class="banner lock"><span>🔒 ${state.lockMsg}</span></div>` : ''}
@@ -1823,12 +1826,15 @@ function exportAuditCsv() {
 setInterval(() => { const el = document.getElementById('live-clk'); if (el) el.textContent = clockNow(); }, 1000);
 render();
 runSync(true);
-// مزامنة تلقائية كل 3 دقائق والشاشة ظاهرة (حتى ما نتجاوز حدود Apps Script)
-setInterval(() => { if (!document.hidden) runSync(true); }, 180000);
+// ما في مزامنة دورية: فقط عند الفتح، والإدخال/التعديل/الحذف، وزر ↻
 // إذا في إشي ما انبعت، نحاول كل 30 ثانية (بدون طلبات إذا ما في معلّق)
-setInterval(() => { if (!document.hidden && (pendingCount() || state.outbox.length)) runSync(true); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) runSync(true); });
-window.addEventListener('online', () => runSync(true));
+const hasPending = () => pendingCount() || state.outbox.length;
+setInterval(() => { if (!document.hidden && hasPending()) runSync(true); }, 30000);
+window.addEventListener('online', () => { if (hasPending()) runSync(true); });
+// عند الرجوع للبرنامج: نزامن فقط إذا مر أكثر من 10 دقائق
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - (state.lastSyncMs || 0) > 10 * 60000) runSync(true);
+});
 </script>
 </body>
 </html>
