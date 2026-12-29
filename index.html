@@ -340,7 +340,7 @@ o.call(this)};})();
 <script>
 const STORAGE_KEY = 'aqaba_oil_state_v1';
 // الصق هنا رابط الـ Web App الجديد (ينتهي بـ /exec)
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzTy_Yv6XLkCBo3ZFI1ub3WXHNnpXHMdW1zSjw3AJT0lMdYSVTobiYClg65pfeyEfHxrA/exec';
+const APPS_SCRIPT_URL = 'PUT_WEB_APP_URL_HERE';
 const API_TOKEN = 'BV_OIL_AQABA_2026'; // نفس المفتاح الموجود في Code.gs
 const MATS = [
   { k: 'sun', name: 'Sunflower Oil', color: '#ca8a04' },
@@ -1823,7 +1823,10 @@ function exportAuditCsv() {
 setInterval(() => { const el = document.getElementById('live-clk'); if (el) el.textContent = clockNow(); }, 1000);
 render();
 runSync(true);
-setInterval(() => { if (!document.hidden) runSync(true); }, 10000);
+// مزامنة تلقائية كل 3 دقائق والشاشة ظاهرة (حتى ما نتجاوز حدود Apps Script)
+setInterval(() => { if (!document.hidden) runSync(true); }, 180000);
+// إذا في إشي ما انبعت، نحاول كل 30 ثانية (بدون طلبات إذا ما في معلّق)
+setInterval(() => { if (!document.hidden && (pendingCount() || state.outbox.length)) runSync(true); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) runSync(true); });
 window.addEventListener('online', () => runSync(true));
 </script>
