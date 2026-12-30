@@ -986,6 +986,7 @@ async function manualSync() {
   try {
     const joined = syncBusy;
     await runSync(false);
+    if (state.tab === 'settings') await loadDuty();
     while (syncBusy) await new Promise(r => setTimeout(r, 300));
     if (joined) toast('تمت المزامنة', 'ok');
   } finally {
@@ -1186,40 +1187,54 @@ function renderSummary() {
 }
 
 function renderMyAttendance() {
-  const empName = (state.user && state.user.name) ? state.user.name.trim() : '';
-  const byDate = {};
-  Object.values(state.entries).flat().forEach(e => {
-    if (String(e.emp || '').trim() !== empName) return;
-    const dayKey = String(e.date || '').split(' ')[0] || 'اليوم';
-    if (!byDate[dayKey]) byDate[dayKey] = { date: dayKey, trips: 0, netKg: 0 };
-    byDate[dayKey].trips += 1;
-    byDate[dayKey].netKg += Number(e.net) || 0;
-  });
-  const rows = Object.values(byDate).map(d => ({
-    date: d.date,
-    trips: d.trips,
-    netTons: round3(d.netKg / 1000),
-    hours: d.trips > 0 ? 12 : 0
-  }));
-  const totalDays = rows.length;
-  const totalTrips = rows.reduce((a, b) => a + b.trips, 0);
-  const totalTons = round3(rows.reduce((a, b) => a + b.netTons, 0));
-  const totalHours = rows.reduce((a, b) => a + b.hours, 0);
-
-  return `
-    <div class="card">
-      <div class="card-hd">
-        <h3 class="card-title">دوامي وإنتاجيتي</h3>
-        <span class="badge b-teal">تقديري محلي</span>
-      </div>
-      <div class="kpi-grid">
-        <div class="kpi"><span class="kpi-lbl">أيام العمل</span><span class="kpi-val ltr">${totalDays}</span></div>
-        <div class="kpi"><span class="kpi-lbl">ساعات تقديرية (12س)</span><span class="kpi-val ltr">${totalHours}</span></div>
-        <div class="kpi"><span class="kpi-lbl">إجمالي النقلات</span><span class="kpi-val ltr">${totalTrips}</span></div>
-        <div class="kpi"><span class="kpi-lbl">إجمالي الوزن</span><span class="kpi-val ltr">${fmtT(totalTons)} <small style="font-size:12.5px">طن</small></span></div>
-      </div>
-      <div style="margin-top:8px;font-size:12.5px;color:var(--text-muted)">ملاحظة: الساعات تقديرية مبنية على نشاط الإدخال (وردية 12 ساعة) وليست بصمة حضور رسمية.</div>
+  const isAdmin = state.user.role === 'admin';
+  const all = state.duty || [];
+  const sum = list => list.reduce((a, d) => ({ days: a.days + 1, hours: a.hours + d.hours, trips: a.trips + d.trips, tons: round3(a.tons + d.tons) }), { days: 0, hours: 0, trips: 0, tons: 0 });
+  const kpis = t => `<div class="kpi-grid">
+      <div class="kpi"><span class="kpi-lbl">أيام الدوام</span><span class="kpi-val ltr">${t.days}</span></div>
+      <div class="kpi"><span class="kpi-lbl">الساعات</span><span class="kpi-val ltr">${t.hours}</span></div>
+      <div class="kpi"><span class="kpi-lbl">التانكرات</span><span class="kpi-val ltr">${t.trips}</span></div>
+      <div class="kpi"><span class="kpi-lbl">الأطنان</span><span class="kpi-val ltr">${fmtT(t.tons)}</span></div>
     </div>`;
+  const days = list => list.map(d => `
+    <div class="log-item">
+      <div style="display:flex;justify-content:space-between;font-weight:800"><bdi class="ltr">${d.date}</bdi><span><bdi>${d.hours}</bdi> ساعة</span></div>
+      <div style="display:flex;justify-content:space-between;font-weight:700"><span><bdi>${d.trips}</bdi> تانكر</span><span><bdi class="ltr">${fmtT(d.tons)}</bdi> طن</span></div>
+      <div style="color:var(--text-muted);font-weight:700">أول نقلة <bdi class="ltr">${d.first}</bdi> • آخر نقلة <bdi class="ltr">${d.last}</bdi></div>
+    </div>`).join('');
+  let body;
+  if (!state.duty) body = '<div style="color:var(--text-muted);font-weight:700">جاري التحميل... (يحتاج إنترنت)</div>';
+  else if (!all.length) body = '<div style="color:var(--text-muted);font-weight:700">لا يوجد دوام مسجل بعد</div>';
+  else if (!isAdmin) body = kpis(sum(all)) + '<div style="margin-top:10px">' + days(all) + '</div>';
+  else {
+    const names = [...new Set(all.map(d => d.emp))];
+    body = names.map((n, i) => {
+      const own = all.filter(d => d.emp === n), t = sum(own), open = state.dutyOpen === n;
+      return `<button type="button" class="btn-out" style="margin-bottom:8px;padding:9px 11px;text-align:right" onclick="toggleDuty(${i})">
+          <div style="display:flex;justify-content:space-between;font-weight:800"><span>${n}</span><span>${open ? '▲' : '▼'}</span></div>
+          <div style="color:var(--text-muted);font-size:13px"><bdi>${t.days}</bdi> يوم • <bdi>${t.hours}</bdi> ساعة • <bdi>${t.trips}</bdi> تانكر • <bdi class="ltr">${fmtT(t.tons)}</bdi> طن</div>
+        </button>${open ? days(own) : ''}`;
+    }).join('');
+  }
+  return `<div class="card"><div class="card-hd"><h3 class="card-title">${isAdmin ? 'دوام وإنتاجية الموظفين' : 'دوامي وإنتاجيتي'}</h3></div>${body}</div>`;
+}
+function toggleDuty(i) {
+  const n = [...new Set((state.duty || []).map(d => d.emp))][i];
+  state.dutyOpen = state.dutyOpen === n ? '' : n;
+  render();
+}
+// الدوام ينطلب فقط عند فتح الإعدادات أو كبس ↻ وأنت فيها
+async function loadDuty() {
+  if (!state.user) return;
+  const who = state.user.session;
+  try {
+    const resp = await timedFetch(APPS_SCRIPT_URL + '?action=duty&token=' + encodeURIComponent(API_TOKEN) + sessionQs() + '&t=' + Date.now());
+    const r = await resp.json();
+    if (!r.ok || !state.user || state.user.session !== who) return;
+    state.duty = r.duties.map(d => ({ emp: clean(d.emp), date: clean(d.date), first: clean(d.first), last: clean(d.last), trips: Number(d.trips) || 0, tons: Number(d.tons) || 0, hours: Number(d.hours) || 0 }));
+    saveState();
+    if (!uiBusy()) render();
+  } catch {}
 }
 
 function renderAdminPanel() {
@@ -1559,7 +1574,10 @@ function showMore() {
   pos.forEach(([c, t]) => { const el = c && document.getElementsByClassName(c)[0]; if (el) el.scrollTop = t; });
   window.scrollTo(0, y);
 }
+let shownTab = '';
 function render() {
+  if (state.user && state.tab === 'settings' && shownTab !== 'settings') loadDuty();
+  shownTab = state.user ? state.tab : '';
   const root = document.getElementById('app');
   if (!state.user) { root.innerHTML = renderLogin(); return; }
   const s = state.sheets.find(x => x.key === state.activeSheet) || state.sheets[0];
@@ -1639,6 +1657,7 @@ async function doLogin(e) {
   catch { toast('أول دخول بحاجة إلى إنترنت', 'warn'); return; }
   if (!r.ok) { toast(r.error || 'بيانات الدخول غير صحيحة', 'err'); return; }
   state.user = { ...r.user, session: r.session };
+  state.duty = null; state.dutyOpen = '';
   state.users = r.users;
   state.allowSubcontractorDelete = r.subDel;
   if (r.user.role === 'viewer') state.tab = 'summary';
