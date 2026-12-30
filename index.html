@@ -976,6 +976,25 @@ async function runSync(silent = false, only = '') {
   }
 }
 
+// زر المزامنة: يبين للموظف إنه انكبس وإنه جاري التحديث
+let manualBusy = false;
+async function manualSync() {
+  if (manualBusy) return;
+  manualBusy = true;
+  if (document.activeElement) document.activeElement.blur();
+  showWait('جاري المزامنة... انتظر قليلاً');
+  try {
+    const joined = syncBusy;
+    await runSync(false);
+    while (syncBusy) await new Promise(r => setTimeout(r, 300));
+    if (joined) toast('تمت المزامنة', 'ok');
+  } finally {
+    hideWait();
+    manualBusy = false;
+    if (!uiBusy()) render();
+  }
+}
+
 function roleLabel(role) {
   if (role === 'admin') return 'مشرف (Admin)';
   if (role === 'viewer') return 'إدارة / عرض فقط (Viewer)';
@@ -1565,7 +1584,7 @@ function render() {
             <span class="dot"></span>${state.syncing?'مزامنة...':state.offlineSim?'بدون نت':'متصل'}${pCnt?` (${pCnt})`:''}
           </button>
           <button type="button" class="icon-btn" title="الوضع الليلي" onclick="toggleTheme()">${dark ? '☀️' : '🌙'}</button>
-          <button type="button" class="icon-btn" title="مزامنة" onclick="runSync(false)">↻</button>
+          <button type="button" class="icon-btn" title="مزامنة" onclick="manualSync()">↻</button>
         </div>
       </div>
       <div class="hv-bar">
@@ -1577,7 +1596,7 @@ function render() {
     </header>
 
     ${state.lockMsg ? `<div class="banner lock"><span>🔒 ${state.lockMsg}</span></div>` : ''}
-    ${!state.lockMsg && pCnt ? `<div class="banner pending"><span>${pCnt} نقلة محفوظة بالطابور</span><button type="button" ${state.offlineSim?'disabled':''} onclick="runSync()">مزامنة الآن</button></div>` : ''}
+    ${!state.lockMsg && pCnt ? `<div class="banner pending"><span>${pCnt} نقلة محفوظة بالطابور</span><button type="button" ${state.offlineSim?'disabled':''} onclick="manualSync()">مزامنة الآن</button></div>` : ''}
     ${state.offlineSim ? `<div class="banner sim"><span>وضع اختبار انقطاع النت مفعّل</span><button type="button" style="background:var(--navy-900)" onclick="state.offlineSim=false;render();runSync()">إرجاع النت</button></div>` : ''}
 
     ${state.tab === 'entry' || state.tab === 'summary' ? `<div class="vessel-card">${matBars(st)}</div>` : ''}
